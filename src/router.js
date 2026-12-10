@@ -21,10 +21,12 @@ import {
   analyzeCoinMarket,
   auditAccountState,
   fetchOpenOrders,
+  fetchPortfolioHistory,
   fetchTradeFills,
   scanFundingArbitrage,
   validateAddressInput,
   validateCoinInput,
+  validatePortfolioInput,
 } from "./perpEngine.js";
 import { renderBadgeSvg, renderGuidePage, renderHomePage, renderReportPage } from "./pages.js";
 import {
@@ -180,6 +182,14 @@ export async function routeRequest(req, res, deps = {}) {
     return sendJson(res, out.ok ? 200 : 400, out, {}, isHead);
   }
 
+  if (pathname === "/api/sample/portfolio" && method === "GET") {
+    const out = await fetchPortfolioHistory(
+      { address: query.address || DEFAULT_PUBLIC_VAULT, window: query.window || "all" },
+      { fetchFn }
+    );
+    return sendJson(res, out.ok ? 200 : 400, out, {}, isHead);
+  }
+
   if ((pathname === "/api/sample/funding-arb" || pathname === "/api/arb-preview") && method === "GET") {
     const [market, arb] = await Promise.all([
       analyzeCoinMarket({ coin: query.coin || "BTC", tradeSizeUsd: query.tradeSizeUsd ?? 25000 }, { fetchFn }),
@@ -203,7 +213,14 @@ export async function routeRequest(req, res, deps = {}) {
     "/api/trade-fills": {
       amountAtomic: PRICING.tradeFillsAtomic,
       description: "Hyperliquid account recent trade fills, maker/taker ratio, fees & realized PnL ($0.005 Base USDC).",
+      validate: (p) => validateAddressInput(p),
       run: (p) => fetchTradeFills({ address: p.address, limit: p.limit ?? 50 }, { fetchFn }),
+    },
+    "/api/portfolio": {
+      amountAtomic: PRICING.portfolioAtomic,
+      description: "Hyperliquid historical account value, PnL curve, max drawdown & volume across day/week/month/allTime ($0.005 Base USDC).",
+      validate: (p) => validatePortfolioInput(p),
+      run: (p) => fetchPortfolioHistory({ address: p.address, window: p.window || "all" }, { fetchFn }),
     },
   };
 
@@ -238,7 +255,7 @@ export async function routeRequest(req, res, deps = {}) {
       description: cfg.description,
       routePath: pathname,
       preVerifyFn: async () => {
-        const check = validateAddressInput(params);
+        const check = cfg.validate ? cfg.validate(params) : validateAddressInput(params);
         return check.ok ? { ok: true } : { ok: false, status: 400, error: check.error };
       },
       fetchFn,

@@ -34,12 +34,14 @@ export function buildX402Discovery(baseUrl = CANONICAL_URL) {
       `${baseUrl}/api/perp-state`,
       `${baseUrl}/api/open-orders`,
       `${baseUrl}/api/trade-fills`,
+      `${baseUrl}/api/portfolio`,
       `${baseUrl}/api/funding-arb`,
       `${baseUrl}/api/market-quick`,
       `${baseUrl}/api/sample/funding-arb`,
       `${baseUrl}/api/sample/perp-state`,
       `${baseUrl}/api/sample/open-orders`,
       `${baseUrl}/api/sample/trade-fills`,
+      `${baseUrl}/api/sample/portfolio`,
     ],
     sampleUrl: `${baseUrl}/api/sample/funding-arb?coin=BTC&tradeSizeUsd=25000`,
     accepts: paidStateChallenge.accepts,
@@ -148,6 +150,16 @@ export function buildOpenApiSpec(baseUrl = CANONICAL_URL) {
           responses: { 200: { description: "Recent fills telemetry" } },
         },
       },
+      "/api/sample/portfolio": {
+        get: {
+          summary: "Free sample Hyperliquid historical account value & PnL across day/week/month/allTime",
+          parameters: [
+            { name: "address", in: "query", schema: { type: "string", default: DEFAULT_PUBLIC_VAULT } },
+            { name: "window", in: "query", schema: { type: "string", default: "all" } },
+          ],
+          responses: { 200: { description: "Historical equity & PnL curves" } },
+        },
+      },
       "/api/sample/funding-arb": {
         get: {
           summary: "Free sample 235-market Hyperliquid funding arbitrage leaderboard",
@@ -187,6 +199,26 @@ export function buildOpenApiSpec(baseUrl = CANONICAL_URL) {
           summary: "Paid ($0.005 Base USDC x402) Hyperliquid Recent Trade Fills (POST)",
           responses: {
             200: { description: "Recent fills, fees & realized PnL dossier" },
+            402: { description: "x402 Payment Required ($0.005 Base USDC)" },
+          },
+        },
+      },
+      "/api/portfolio": {
+        get: {
+          summary: "Paid ($0.005 Base USDC x402) Hyperliquid Historical Account Value, PnL & Max Drawdown Audit",
+          parameters: [
+            { name: "address", in: "query", required: true, schema: { type: "string" } },
+            { name: "window", in: "query", schema: { type: "string", default: "all" } },
+          ],
+          responses: {
+            200: { description: "Historical equity, PnL, drawdown & volume dossier" },
+            402: { description: "x402 Payment Required ($0.005 Base USDC)" },
+          },
+        },
+        post: {
+          summary: "Paid ($0.005 Base USDC x402) Hyperliquid Historical Portfolio & PnL Audit (POST)",
+          responses: {
+            200: { description: "Historical equity, PnL, drawdown & volume dossier" },
             402: { description: "x402 Payment Required ($0.005 Base USDC)" },
           },
         },
@@ -242,11 +274,13 @@ export function buildLlmsTxt(baseUrl = CANONICAL_URL) {
 - Free sample account state: GET ${baseUrl}/api/sample/perp-state?address=${DEFAULT_PUBLIC_VAULT}
 - Free sample open orders: GET ${baseUrl}/api/sample/open-orders?address=${DEFAULT_PUBLIC_VAULT}
 - Free sample trade fills: GET ${baseUrl}/api/sample/trade-fills?address=${DEFAULT_PUBLIC_VAULT}&limit=25
+- Free sample portfolio PnL history: GET ${baseUrl}/api/sample/portfolio?address=${DEFAULT_PUBLIC_VAULT}&window=all
 - Free sample guard ZIP: GET ${baseUrl}/api/sample-kit
 - Free sample funding arb scan: GET ${baseUrl}/api/sample/funding-arb
 - Paid x402 account state ($0.005 Base USDC): GET/POST ${baseUrl}/api/perp-state?address=0x...
 - Paid x402 resting open orders ($0.005 Base USDC): GET/POST ${baseUrl}/api/open-orders?address=0x...
 - Paid x402 recent trade fills ($0.005 Base USDC): GET/POST ${baseUrl}/api/trade-fills?address=0x...&limit=50
+- Paid x402 portfolio equity & PnL history ($0.005 Base USDC): GET/POST ${baseUrl}/api/portfolio?address=0x...&window=all
 - Paid x402 235-market funding arb & slippage ($0.01 Base USDC): GET/POST ${baseUrl}/api/funding-arb?coin=BTC&tradeSizeUsd=25000
 - Remote Streamable HTTP MCP: ${baseUrl}/mcp
 - Local stdio MCP / CLI: npx -y github:gewenbo01-debug/perppulse-x402 --stdio

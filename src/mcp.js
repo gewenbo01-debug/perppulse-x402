@@ -1,9 +1,9 @@
 /**
- * Streamable HTTP + stdio MCP Server for PerpPulse x402 (4 read-only annotated tools).
+ * Streamable HTTP + stdio MCP Server for PerpPulse x402 (7 read-only annotated tools).
  */
 
 import { DEFAULT_PUBLIC_VAULT, SERVICE_ID, SERVICE_NAME, SERVICE_VERSION } from "./config.js";
-import { analyzeCoinMarket, auditAccountState, fetchOpenOrders, fetchTradeFills, scanFundingArbitrage } from "./perpEngine.js";
+import { analyzeCoinMarket, auditAccountState, fetchOpenOrders, fetchPortfolioHistory, fetchTradeFills, scanFundingArbitrage } from "./perpEngine.js";
 
 const READONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -110,6 +110,26 @@ export const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: "audit_hyperliquid_portfolio",
+    description:
+      "Audit historical Hyperliquid account value, cumulative PnL, max drawdown %, ROI % and volume across day, week, month, allTime and perp-only windows.",
+    annotations: READONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        address: {
+          type: "string",
+          description: `Hyperliquid EVM wallet address 0x + 40 hex chars (default ${DEFAULT_PUBLIC_VAULT}).`,
+        },
+        window: {
+          type: "string",
+          description: "Timeframe filter: all, day, week, month, allTime, perpDay, perpWeek, perpMonth, perpAllTime (default all).",
+        },
+      },
+    },
+  },
 ];
 
 export async function handleMcpRequest(body, deps = {}) {
@@ -169,6 +189,11 @@ export async function handleMcpRequest(body, deps = {}) {
       } else if (toolName === "audit_hyperliquid_trade_fills") {
         payload = await fetchTradeFills(
           { address: args.address || DEFAULT_PUBLIC_VAULT, limit: args.limit ?? 50 },
+          { fetchFn }
+        );
+      } else if (toolName === "audit_hyperliquid_portfolio") {
+        payload = await fetchPortfolioHistory(
+          { address: args.address || DEFAULT_PUBLIC_VAULT, window: args.window || "all" },
           { fetchFn }
         );
       } else {

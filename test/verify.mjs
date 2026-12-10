@@ -3,7 +3,7 @@ import http from "node:http";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyzeCoinMarket, auditAccountState, fetchOpenOrders, fetchTradeFills, scanFundingArbitrage, simulateL2Slippage } from "../src/perpEngine.js";
+import { analyzeCoinMarket, auditAccountState, fetchOpenOrders, fetchPortfolioHistory, fetchTradeFills, scanFundingArbitrage, simulateL2Slippage } from "../src/perpEngine.js";
 import { buildSampleKitZipBuffer, buildZipBuffer, evaluateReceiptLogs, getKitManifest, verifyOrderToken } from "../src/txVerifier.js";
 import { routeRequest } from "../src/router.js";
 import { BASE_USDC_ADDRESS, EVM_PAYMENT_CHAINS, PAY_TO_ADDRESS } from "../src/config.js";
@@ -82,6 +82,15 @@ function createMockHyperliquidFetch() {
       }
       if (body.type === "openOrders") return new Response(JSON.stringify([{ coin: "BTC", oid: 1 }]), { status: 200 });
       if (body.type === "userFills") return new Response(JSON.stringify([{ coin: "BTC", px: "96000" }]), { status: 200 });
+      if (body.type === "portfolio") {
+        return new Response(
+          JSON.stringify([
+            ["day", { accountValueHistory: [[1796850500000, "100000.0"], [1796900000000, "95000.0"], [1796937700000, "105000.0"]], pnlHistory: [[1796850500000, "0.0"], [1796900000000, "-5000.0"], [1796937700000, "5000.0"]], vlm: "420000.0" }],
+            ["allTime", { accountValueHistory: [[1714607900000, "50000.0"], [1796937700000, "105000.0"]], pnlHistory: [[1714607900000, "0.0"], [1796937700000, "55000.0"]], vlm: "25000000.0" }],
+          ]),
+          { status: 200 }
+        );
+      }
     }
     if (String(url).includes("/verify")) return new Response(JSON.stringify({ isValid: true, payer: "0x1111111111111111111111111111111111111111" }), { status: 200 });
     if (String(url).includes("/settle")) return new Response(JSON.stringify({ success: true, transaction: "0xabc", payer: "0x1111111111111111111111111111111111111111" }), { status: 200 });
@@ -125,7 +134,13 @@ assert.equal(orders.openOrderCount, 1);
 const fills = await fetchTradeFills({ address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303", limit: 10 }, { fetchFn: mockFetch });
 assert.equal(fills.ok, true);
 assert.equal(fills.returnedCount, 1);
-console.log("PASS 1: Hyperliquid funding arb, open orders, trade fills, L2 slippage & liquidation guard");
+
+const portHist = await fetchPortfolioHistory({ address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303" }, { fetchFn: mockFetch });
+assert.equal(portHist.ok, true);
+assert.equal(portHist.windowsCount, 2);
+assert.equal(portHist.windows.day.maxDrawdownPct, 5);
+assert.equal(portHist.allTimePnlUsd, 55000);
+console.log("PASS 1: Hyperliquid funding arb, open orders, trade fills, portfolio history, L2 slippage & liquidation guard");
 
 // 2. ZIP & 5-chain USDC verifier tests
 const manifest = getKitManifest();
@@ -162,7 +177,7 @@ const port = server.address().port;
 const base = `http://127.0.0.1:${port}`;
 
 try {
-  for (const p of ["/", "/sitemap.xml", "/api/health", "/api/market-quick", "/api/sample/perp-state", "/api/sample/open-orders", "/api/sample/trade-fills", "/api/sample/funding-arb", "/api/sample-kit", "/.well-known/x402.json", "/.well-known/mcp.json", "/openapi.json", "/llms.txt", "/robots.txt", "/icon.svg", "/badge.svg", "/report", "/guides/hyperliquid-funding-arbitrage"]) {
+  for (const p of ["/", "/sitemap.xml", "/api/health", "/api/market-quick", "/api/sample/perp-state", "/api/sample/open-orders", "/api/sample/trade-fills", "/api/sample/portfolio", "/api/sample/funding-arb", "/api/sample-kit", "/.well-known/x402.json", "/.well-known/mcp.json", "/openapi.json", "/llms.txt", "/robots.txt", "/icon.svg", "/badge.svg", "/report", "/guides/hyperliquid-funding-arbitrage"]) {
     const r = await fetch(`${base}${p}`);
     assert.equal(r.status, 200, `GET ${p} expected 200`);
   }
@@ -171,7 +186,7 @@ try {
   assert.equal((await fetch(`${base}/api/sample-kit`, { method: "HEAD" })).status, 200);
 
   // 402-first on GET and POST
-  for (const ep of ["/api/perp-state", "/api/open-orders", "/api/trade-fills", "/api/funding-arb"]) {
+  for (const ep of ["/api/perp-state", "/api/open-orders", "/api/trade-fills", "/api/portfolio", "/api/funding-arb"]) {
     const rGet = await fetch(`${base}${ep}`);
     assert.equal(rGet.status, 402);
     assert.ok(rGet.headers.get("payment-required"));
@@ -184,6 +199,8 @@ try {
   const v2Header = Buffer.from(JSON.stringify({ x402Version: 2, payload: { sig: "0x1" } })).toString("base64");
   const badAddr = await fetch(`${base}/api/perp-state?address=bad`, { headers: { "PAYMENT-SIGNATURE": v2Header } });
   assert.equal(badAddr.status, 400);
+  const badWin = await fetch(`${base}/api/portfolio?address=0xdfc24b077bc1425ad1dea75bcb6f8158e10df303&window=bogus`, { headers: { "PAYMENT-SIGNATURE": v2Header } });
+  assert.equal(badWin.status, 400);
 
   // Paid x402 v2 & v1 success
   const paidV2 = await fetch(`${base}/api/perp-state?address=0xdfc24b077bc1425ad1dea75bcb6f8158e10df303`, { headers: { "PAYMENT-SIGNATURE": v2Header } });
@@ -203,13 +220,19 @@ try {
   assert.equal(paidFills.status, 200);
   assert.ok(paidFills.headers.get("x-payment-response"));
 
+  const paidPortfolio = await fetch(`${base}/api/portfolio?address=0xdfc24b077bc1425ad1dea75bcb6f8158e10df303&window=day`, { headers: { "PAYMENT-SIGNATURE": v2Header } });
+  assert.equal(paidPortfolio.status, 200);
+  assert.ok(paidPortfolio.headers.get("payment-response"));
+  const paidPortfolioJson = await paidPortfolio.json();
+  assert.equal(paidPortfolioJson.windowsCount, 1);
+
   // MCP tools/list annotations check
   const mcpList = await (await fetch(`${base}/mcp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   })).json();
-  assert.equal(mcpList.result.tools.length, 6);
+  assert.equal(mcpList.result.tools.length, 7);
   for (const t of mcpList.result.tools) {
     assert.equal(t.annotations.readOnlyHint, true);
     assert.equal(t.inputSchema.additionalProperties, false);
@@ -227,5 +250,5 @@ const stdioOut = execFileSync("node", [path.join(ROOT, "bin/cli.mjs"), "--stdio"
 });
 const parsedStdio = JSON.parse(stdioOut.trim());
 assert.equal(parsedStdio.id, 7);
-assert.equal(parsedStdio.result.tools.length, 6);
+assert.equal(parsedStdio.result.tools.length, 7);
 console.log("PASS 4: stdio MCP round-trip verified");

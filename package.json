@@ -1,6 +1,6 @@
 {
   "name": "perppulse-x402",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Real-time Hyperliquid perp funding arbitrage, L2 orderbook slippage & whale liquidation-distance oracle. Free quick scan + $0.005/$0.01 Base USDC x402 API, MCP server & $29 Quant Bot Kit.",
   "type": "module",
   "main": "server.js",

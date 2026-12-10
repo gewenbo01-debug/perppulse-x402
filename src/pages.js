@@ -184,6 +184,7 @@ export function renderHomePage({ sampleMarket, arbScan, sampleAccount }) {
       <pre>GET/POST ${CANONICAL_URL}/api/perp-state?address=0x...   ($0.005 USDC)
 GET/POST ${CANONICAL_URL}/api/open-orders?address=0x...  ($0.005 USDC)
 GET/POST ${CANONICAL_URL}/api/trade-fills?address=0x...  ($0.005 USDC)
+GET/POST ${CANONICAL_URL}/api/portfolio?address=0x...    ($0.005 USDC)
 GET/POST ${CANONICAL_URL}/api/funding-arb?coin=BTC&tradeSizeUsd=25000 ($0.01 USDC)
 MCP HTTP: ${CANONICAL_URL}/mcp
 npx -y github:gewenbo01-debug/perppulse-x402 --stdio</pre>

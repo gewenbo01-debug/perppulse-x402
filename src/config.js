@@ -4,7 +4,7 @@
 
 export const SERVICE_ID = "io.github.gewenbo01-debug/perppulse-x402";
 export const SERVICE_NAME = "PerpPulse x402";
-export const SERVICE_VERSION = "1.0.0";
+export const SERVICE_VERSION = "1.1.0";
 export const CANONICAL_URL = process.env.CANONICAL_URL || "https://perppulse.psyverse.fun";
 export const GITHUB_REPO_URL = "https://github.com/gewenbo01-debug/perppulse-x402";
 export const GLAMA_CONNECTOR_URL = "https://glama.ai/mcp/connectors/io.github.gewenbo01-debug/perppulse-x402";
@@ -27,6 +27,8 @@ export const PRICING = {
   openOrdersAtomic: "5000",
   tradeFillsUsd: 0.005,
   tradeFillsAtomic: "5000",
+  portfolioUsd: 0.005,
+  portfolioAtomic: "5000",
   fundingArbUsd: 0.01,
   fundingArbAtomic: "10000",
   kitUsd: 29,
