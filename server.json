@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.gewenbo01-debug/perppulse-x402",
   "title": "PerpPulse x402",
-  "description": "Real-time Hyperliquid perp funding arbitrage, L2 orderbook slippage & whale liquidation-distance oracle via Streamable HTTP MCP & Base USDC x402.",
+  "description": "Hyperliquid funding arb, L2 orderbook slippage & liquidation oracle via MCP & Base USDC x402.",
   "repository": {
     "url": "https://github.com/gewenbo01-debug/perppulse-x402",
     "source": "github"
