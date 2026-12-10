@@ -443,3 +443,155 @@ export async function auditAccountState(
     positions,
   };
 }
+
+/**
+ * Audit resting open orders for any Hyperliquid address, enriched with distance to mid price.
+ */
+export async function fetchOpenOrders(
+  { address = DEFAULT_PUBLIC_VAULT } = {},
+  { fetchFn = fetch } = {}
+) {
+  const check = validateAddressInput({ address });
+  if (!check.ok) return { ok: false, error: check.error };
+  const target = check.address;
+
+  let sourceMode = "hyperliquid_live";
+  let openOrders;
+  let metaCtxs;
+
+  try {
+    [openOrders, metaCtxs] = await Promise.all([
+      postInfo({ type: "openOrders", user: target }, fetchFn),
+      postInfo({ type: "metaAndAssetCtxs" }, fetchFn),
+    ]);
+  } catch {
+    sourceMode = "calibrated_fallback";
+    openOrders = [];
+    metaCtxs = FALLBACK_META_CTXS;
+  }
+
+  const markMap = new Map();
+  for (const row of normalizeMarketRows(metaCtxs)) {
+    markMap.set(row.coin, row.markPx);
+  }
+
+  const ordersArr = Array.isArray(openOrders) ? openOrders : [];
+  let totalRestingNotionalUsd = 0;
+  let buyOrders = 0;
+  let sellOrders = 0;
+
+  const orders = ordersArr.slice(0, 100).map((o) => {
+    const limitPx = Number(o.limitPx || o.px || 0);
+    const sz = Math.abs(Number(o.sz || o.origSz || 0));
+    const midPx = markMap.get(o.coin) || limitPx;
+    const notionalUsd = limitPx * sz;
+    totalRestingNotionalUsd += notionalUsd;
+    const isBuy = String(o.side || "").toUpperCase() === "B" || String(o.side || "").toLowerCase() === "buy";
+    if (isBuy) buyOrders += 1;
+    else sellOrders += 1;
+    const distanceToMidBps = midPx > 0 && limitPx > 0 ? ((limitPx - midPx) / midPx) * 10000 : 0;
+    return {
+      coin: o.coin || "UNKNOWN",
+      oid: o.oid ?? null,
+      side: isBuy ? "BUY" : "SELL",
+      limitPx: round(limitPx, 6),
+      midPx: round(midPx, 6),
+      distanceToMidBps: round(distanceToMidBps, 2),
+      sz: round(sz, 6),
+      notionalUsd: round(notionalUsd, 2),
+      reduceOnly: Boolean(o.reduceOnly),
+      timestamp: o.timestamp ?? null,
+    };
+  });
+
+  return {
+    ok: true,
+    sourceMode,
+    timestamp: new Date().toISOString(),
+    address: target,
+    openOrderCount: ordersArr.length,
+    returnedCount: orders.length,
+    buyOrders,
+    sellOrders,
+    totalRestingNotionalUsd: round(totalRestingNotionalUsd, 2),
+    orders,
+  };
+}
+
+/**
+ * Audit recent trade fills (up to 200) for any Hyperliquid address with realized PnL & fee stats.
+ */
+export async function fetchTradeFills(
+  { address = DEFAULT_PUBLIC_VAULT, limit = 50 } = {},
+  { fetchFn = fetch } = {}
+) {
+  const check = validateAddressInput({ address });
+  if (!check.ok) return { ok: false, error: check.error };
+  const target = check.address;
+  const cleanLimit = Math.max(1, Math.min(200, Number(limit) || 50));
+
+  let sourceMode = "hyperliquid_live";
+  let fills;
+
+  try {
+    fills = await postInfo({ type: "userFills", user: target }, fetchFn);
+  } catch {
+    sourceMode = "calibrated_fallback";
+    fills = [];
+  }
+
+  const fillsArr = Array.isArray(fills) ? fills : [];
+  const sliced = fillsArr.slice(0, cleanLimit);
+
+  let totalVolumeUsd = 0;
+  let totalFeesUsd = 0;
+  let totalClosedPnlUsd = 0;
+  let makerCount = 0;
+  const coins = new Set();
+
+  const normalized = sliced.map((f) => {
+    const px = Number(f.px || 0);
+    const sz = Math.abs(Number(f.sz || 0));
+    const notionalUsd = px * sz;
+    const feeUsd = Number(f.fee || 0);
+    const closedPnlUsd = Number(f.closedPnl || 0);
+    const crossed = Boolean(f.crossed);
+    if (!crossed) makerCount += 1;
+    totalVolumeUsd += notionalUsd;
+    totalFeesUsd += feeUsd;
+    totalClosedPnlUsd += closedPnlUsd;
+    if (f.coin) coins.add(f.coin);
+
+    return {
+      coin: f.coin || "UNKNOWN",
+      side: String(f.side || "").toUpperCase() === "B" ? "BUY" : "SELL",
+      dir: f.dir || null,
+      px: round(px, 6),
+      sz: round(sz, 6),
+      notionalUsd: round(notionalUsd, 2),
+      feeUsd: round(feeUsd, 4),
+      closedPnlUsd: round(closedPnlUsd, 2),
+      liquidity: crossed ? "TAKER" : "MAKER",
+      time: f.time ?? null,
+      hash: f.hash || null,
+    };
+  });
+
+  const makerFillRatioPct =
+    normalized.length > 0 ? round((makerCount / normalized.length) * 100, 1) : 0;
+
+  return {
+    ok: true,
+    sourceMode,
+    timestamp: new Date().toISOString(),
+    address: target,
+    totalAvailableFills: fillsArr.length,
+    returnedCount: normalized.length,
+    coinsTraded: Array.from(coins),
+    totalVolumeUsd: round(totalVolumeUsd, 2),
+    totalFeesUsd: round(totalFeesUsd, 4),
+    totalClosedPnlUsd: round(totalClosedPnlUsd, 2),
+    makerFillRatioPct,
+    fills: normalized,
+  };
+}

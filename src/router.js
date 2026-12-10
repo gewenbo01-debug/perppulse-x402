@@ -17,9 +17,23 @@ import {
   buildX402Discovery,
 } from "./discovery.js";
 import { handleMcpRequest } from "./mcp.js";
-import { analyzeCoinMarket, auditAccountState, scanFundingArbitrage, validateAddressInput, validateCoinInput } from "./perpEngine.js";
+import {
+  analyzeCoinMarket,
+  auditAccountState,
+  fetchOpenOrders,
+  fetchTradeFills,
+  scanFundingArbitrage,
+  validateAddressInput,
+  validateCoinInput,
+} from "./perpEngine.js";
 import { renderBadgeSvg, renderGuidePage, renderHomePage, renderReportPage } from "./pages.js";
-import { buildZipBuffer, getKitManifest, verifyOnChainStablecoinOrder, verifyOrderToken } from "./txVerifier.js";
+import {
+  buildSampleKitZipBuffer,
+  buildZipBuffer,
+  getKitManifest,
+  verifyOnChainStablecoinOrder,
+  verifyOrderToken,
+} from "./txVerifier.js";
 import { buildPaymentRequiredBody, encodeBase64Json, extractPaymentHeader, verifyAndSettleX402 } from "./x402.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -132,9 +146,35 @@ export async function routeRequest(req, res, deps = {}) {
     return sendJson(res, out.ok ? 200 : 400, out, {}, isHead);
   }
 
+  if (pathname === "/api/sample-kit" && method === "GET") {
+    const zip = buildSampleKitZipBuffer();
+    res.writeHead(200, corsHeaders({
+      "Content-Type": "application/zip",
+      "Content-Disposition": 'attachment; filename="perppulse-sample-kit.zip"',
+      "Content-Length": String(zip.length),
+    }));
+    return res.end(isHead ? undefined : zip);
+  }
+
   if (pathname === "/api/sample/perp-state" && method === "GET") {
     const out = await auditAccountState(
       { address: query.address || DEFAULT_PUBLIC_VAULT },
+      { fetchFn }
+    );
+    return sendJson(res, out.ok ? 200 : 400, out, {}, isHead);
+  }
+
+  if (pathname === "/api/sample/open-orders" && method === "GET") {
+    const out = await fetchOpenOrders(
+      { address: query.address || DEFAULT_PUBLIC_VAULT },
+      { fetchFn }
+    );
+    return sendJson(res, out.ok ? 200 : 400, out, {}, isHead);
+  }
+
+  if (pathname === "/api/sample/trade-fills" && method === "GET") {
+    const out = await fetchTradeFills(
+      { address: query.address || DEFAULT_PUBLIC_VAULT, limit: query.limit ?? 25 },
       { fetchFn }
     );
     return sendJson(res, out.ok ? 200 : 400, out, {}, isHead);
@@ -148,8 +188,27 @@ export async function routeRequest(req, res, deps = {}) {
     return sendJson(res, 200, { ok: true, featuredMarket: market, fundingArbitrage: arb }, {}, isHead);
   }
 
-  // Paid x402 route #1: /api/perp-state ($0.005 Base USDC)
-  if (pathname === "/api/perp-state" && (method === "GET" || method === "POST")) {
+  // Paid x402 address-based routes: /api/perp-state, /api/open-orders, /api/trade-fills ($0.005 Base USDC)
+  const addressRoutes = {
+    "/api/perp-state": {
+      amountAtomic: PRICING.perpStateAtomic,
+      description: "Live Hyperliquid perpetual account state, open orders, fills & liquidation-distance audit ($0.005 Base USDC).",
+      run: (p) => auditAccountState({ address: p.address }, { fetchFn }),
+    },
+    "/api/open-orders": {
+      amountAtomic: PRICING.openOrdersAtomic,
+      description: "Hyperliquid account resting open limit orders with notional & distance-to-mid bps ($0.005 Base USDC).",
+      run: (p) => fetchOpenOrders({ address: p.address }, { fetchFn }),
+    },
+    "/api/trade-fills": {
+      amountAtomic: PRICING.tradeFillsAtomic,
+      description: "Hyperliquid account recent trade fills, maker/taker ratio, fees & realized PnL ($0.005 Base USDC).",
+      run: (p) => fetchTradeFills({ address: p.address, limit: p.limit ?? 50 }, { fetchFn }),
+    },
+  };
+
+  if (addressRoutes[pathname] && (method === "GET" || method === "POST")) {
+    const cfg = addressRoutes[pathname];
     let params = { ...query };
     if (method === "POST") {
       try {
@@ -160,24 +219,24 @@ export async function routeRequest(req, res, deps = {}) {
       }
     }
 
-    const resourceUrl = `${baseUrl}/api/perp-state`;
+    const resourceUrl = `${baseUrl}${pathname}`;
     const payment = extractPaymentHeader(req.headers);
     if (!payment || payment.__malformed) {
       const challenge = buildPaymentRequiredBody({
-        amountAtomic: PRICING.perpStateAtomic,
+        amountAtomic: cfg.amountAtomic,
         resourceUrl,
-        description: "Live Hyperliquid perpetual account state, open orders, fills & liquidation-distance audit ($0.005 Base USDC).",
-        routePath: "/api/perp-state",
+        description: cfg.description,
+        routePath: pathname,
       });
       return sendJson(res, 402, challenge, { "PAYMENT-REQUIRED": encodeBase64Json(challenge) }, isHead);
     }
 
     const settlement = await verifyAndSettleX402({
       headers: req.headers,
-      amountAtomic: PRICING.perpStateAtomic,
+      amountAtomic: cfg.amountAtomic,
       resourceUrl,
-      description: "Live Hyperliquid perpetual account state, open orders, fills & liquidation-distance audit ($0.005 Base USDC).",
-      routePath: "/api/perp-state",
+      description: cfg.description,
+      routePath: pathname,
       preVerifyFn: async () => {
         const check = validateAddressInput(params);
         return check.ok ? { ok: true } : { ok: false, status: 400, error: check.error };
@@ -188,7 +247,7 @@ export async function routeRequest(req, res, deps = {}) {
     if (!settlement.paid) {
       return sendJson(res, settlement.status, settlement.body, settlement.headers, isHead);
     }
-    const result = await auditAccountState({ address: params.address }, { fetchFn });
+    const result = await cfg.run(params);
     return sendJson(res, result.ok ? 200 : 400, result, settlement.headers, isHead);
   }
 

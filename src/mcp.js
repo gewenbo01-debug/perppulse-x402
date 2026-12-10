@@ -3,7 +3,7 @@
  */
 
 import { DEFAULT_PUBLIC_VAULT, SERVICE_ID, SERVICE_NAME, SERVICE_VERSION } from "./config.js";
-import { analyzeCoinMarket, auditAccountState, scanFundingArbitrage } from "./perpEngine.js";
+import { analyzeCoinMarket, auditAccountState, fetchOpenOrders, fetchTradeFills, scanFundingArbitrage } from "./perpEngine.js";
 
 const READONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -74,6 +74,42 @@ export const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: "audit_hyperliquid_open_orders",
+    description:
+      "List resting open limit orders for any Hyperliquid EVM wallet address with order notional USD, buy/sell breakdown, and basis-point distance to current mid price.",
+    annotations: READONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        address: {
+          type: "string",
+          description: `Hyperliquid EVM wallet address 0x + 40 hex chars (default ${DEFAULT_PUBLIC_VAULT}).`,
+        },
+      },
+    },
+  },
+  {
+    name: "audit_hyperliquid_trade_fills",
+    description:
+      "Audit recent Hyperliquid trade fills (up to 200) for any EVM wallet address with realized closed PnL, fees paid, volume, and maker vs taker fill ratio.",
+    annotations: READONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        address: {
+          type: "string",
+          description: `Hyperliquid EVM wallet address 0x + 40 hex chars (default ${DEFAULT_PUBLIC_VAULT}).`,
+        },
+        limit: {
+          type: "number",
+          description: "Maximum fills to inspect (1 to 200, default 50).",
+        },
+      },
+    },
+  },
 ];
 
 export async function handleMcpRequest(body, deps = {}) {
@@ -123,6 +159,16 @@ export async function handleMcpRequest(body, deps = {}) {
       } else if (toolName === "audit_perp_account_risk") {
         payload = await auditAccountState(
           { address: args.address || DEFAULT_PUBLIC_VAULT },
+          { fetchFn }
+        );
+      } else if (toolName === "audit_hyperliquid_open_orders") {
+        payload = await fetchOpenOrders(
+          { address: args.address || DEFAULT_PUBLIC_VAULT },
+          { fetchFn }
+        );
+      } else if (toolName === "audit_hyperliquid_trade_fills") {
+        payload = await fetchTradeFills(
+          { address: args.address || DEFAULT_PUBLIC_VAULT, limit: args.limit ?? 50 },
           { fetchFn }
         );
       } else {

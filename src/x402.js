@@ -30,6 +30,69 @@ export function buildPaymentRequiredBody({
   const requirements = buildPaymentRequirements({ amountAtomic, resourceUrl, description });
   const priceUsd = (Number(amountAtomic) / 1e6).toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
   const isState = routePath.includes("perp-state");
+  const isOrders = routePath.includes("open-orders");
+  const isFills = routePath.includes("trade-fills");
+  const isAddressRoute = isState || isOrders || isFills;
+
+  const queryParams = isAddressRoute
+    ? isFills
+      ? { address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303", limit: 50 }
+      : { address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303" }
+    : { coin: "BTC", tradeSizeUsd: 25000, side: "long", minOiUsd: 250000 };
+
+  const outputExample = isOrders
+    ? {
+        ok: true,
+        address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303",
+        openOrderCount: 4,
+        totalRestingNotionalUsd: 125400,
+        orders: [{ coin: "BTC", side: "BUY", limitPx: 98100, distanceToMidBps: -32.5, sz: 0.5 }],
+      }
+    : isFills
+    ? {
+        ok: true,
+        address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303",
+        returnedCount: 25,
+        totalVolumeUsd: 420500,
+        totalClosedPnlUsd: 1842.5,
+        makerFillRatioPct: 68,
+      }
+    : isState
+    ? {
+        ok: true,
+        address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303",
+        accountValueUsd: 3985980.8,
+        marginUtilizationPct: 0.01,
+        healthScore: 98,
+        verdict: "HEALTHY",
+      }
+    : {
+        ok: true,
+        coin: "BTC",
+        fundingAprPct: 10.95,
+        slippageBps: 0.9,
+        executionScore: 96,
+        topPositiveCarry: [],
+      };
+
+  const querySchema = isAddressRoute
+    ? {
+        type: "object",
+        properties: {
+          address: { type: "string", description: "Hyperliquid EVM address (0x + 40 hex chars)" },
+          ...(isFills ? { limit: { type: "number", description: "Max fills to return (1-200, default 50)" } } : {}),
+        },
+        required: ["address"],
+      }
+    : {
+        type: "object",
+        properties: {
+          coin: { type: "string", description: "Perp symbol e.g. BTC, ETH, SOL, HYPE" },
+          tradeSizeUsd: { type: "number", description: "Order notional in USD (default 25000)" },
+          side: { type: "string", description: "long or short" },
+          minOiUsd: { type: "number", description: "Minimum Open Interest USD filter (default 250000)" },
+        },
+      };
 
   return {
     x402Version: 2,
@@ -49,6 +112,8 @@ export function buildPaymentRequiredBody({
         tags: [
           "hyperliquid",
           "funding-arbitrage",
+          "open-orders",
+          "trade-fills",
           "perpetual-futures",
           "liquidation-monitor",
           "l2-orderbook",
@@ -60,32 +125,14 @@ export function buildPaymentRequiredBody({
           input: {
             type: "http",
             method: "GET",
-            queryParams: isState
-              ? { address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303" }
-              : { coin: "BTC", tradeSizeUsd: 25000, side: "long", minOiUsd: 250000 },
+            queryParams,
             headers: {
               "PAYMENT-SIGNATURE": "x402 EIP-3009 USDC payment signature (Base mainnet)",
             },
           },
           output: {
             type: "json",
-            example: isState
-              ? {
-                  ok: true,
-                  address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303",
-                  accountValueUsd: 3985980.8,
-                  marginUtilizationPct: 0.01,
-                  healthScore: 98,
-                  verdict: "HEALTHY",
-                }
-              : {
-                  ok: true,
-                  coin: "BTC",
-                  fundingAprPct: 10.95,
-                  slippageBps: 0.9,
-                  executionScore: 96,
-                  topPositiveCarry: [],
-                },
+            example: outputExample,
           },
         },
         schema: {
@@ -96,23 +143,7 @@ export function buildPaymentRequiredBody({
               type: "object",
               properties: {
                 method: { type: "string", const: "GET" },
-                queryParams: isState
-                  ? {
-                      type: "object",
-                      properties: {
-                        address: { type: "string", description: "Hyperliquid EVM address (0x + 40 hex chars)" },
-                      },
-                      required: ["address"],
-                    }
-                  : {
-                      type: "object",
-                      properties: {
-                        coin: { type: "string", description: "Perp symbol e.g. BTC, ETH, SOL, HYPE" },
-                        tradeSizeUsd: { type: "number", description: "Order notional in USD (default 25000)" },
-                        side: { type: "string", description: "long or short" },
-                        minOiUsd: { type: "number", description: "Minimum Open Interest USD filter (default 250000)" },
-                      },
-                    },
+                queryParams: querySchema,
               },
               required: ["method"],
             },

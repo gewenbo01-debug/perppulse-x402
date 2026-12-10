@@ -23,6 +23,10 @@ export const DEFAULT_PUBLIC_VAULT = "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303"
 export const PRICING = {
   perpStateUsd: 0.005,
   perpStateAtomic: "5000",
+  openOrdersUsd: 0.005,
+  openOrdersAtomic: "5000",
+  tradeFillsUsd: 0.005,
+  tradeFillsAtomic: "5000",
   fundingArbUsd: 0.01,
   fundingArbAtomic: "10000",
   kitUsd: 29,

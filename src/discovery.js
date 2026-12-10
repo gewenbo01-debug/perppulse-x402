@@ -32,10 +32,14 @@ export function buildX402Discovery(baseUrl = CANONICAL_URL) {
     network: "eip155:8453",
     resources: [
       `${baseUrl}/api/perp-state`,
+      `${baseUrl}/api/open-orders`,
+      `${baseUrl}/api/trade-fills`,
       `${baseUrl}/api/funding-arb`,
       `${baseUrl}/api/market-quick`,
       `${baseUrl}/api/sample/funding-arb`,
       `${baseUrl}/api/sample/perp-state`,
+      `${baseUrl}/api/sample/open-orders`,
+      `${baseUrl}/api/sample/trade-fills`,
     ],
     sampleUrl: `${baseUrl}/api/sample/funding-arb?coin=BTC&tradeSizeUsd=25000`,
     accepts: paidStateChallenge.accepts,
@@ -127,10 +131,64 @@ export function buildOpenApiSpec(baseUrl = CANONICAL_URL) {
           responses: { 200: { description: "Account risk telemetry" } },
         },
       },
+      "/api/sample/open-orders": {
+        get: {
+          summary: "Free sample Hyperliquid resting open orders with distance-to-mid bps",
+          parameters: [{ name: "address", in: "query", schema: { type: "string", default: DEFAULT_PUBLIC_VAULT } }],
+          responses: { 200: { description: "Resting limit orders snapshot" } },
+        },
+      },
+      "/api/sample/trade-fills": {
+        get: {
+          summary: "Free sample Hyperliquid recent trade fills & realized PnL summary",
+          parameters: [
+            { name: "address", in: "query", schema: { type: "string", default: DEFAULT_PUBLIC_VAULT } },
+            { name: "limit", in: "query", schema: { type: "number", default: 25 } },
+          ],
+          responses: { 200: { description: "Recent fills telemetry" } },
+        },
+      },
       "/api/sample/funding-arb": {
         get: {
           summary: "Free sample 235-market Hyperliquid funding arbitrage leaderboard",
           responses: { 200: { description: "Top funding arbitrage pairs" } },
+        },
+      },
+      "/api/open-orders": {
+        get: {
+          summary: "Paid ($0.005 Base USDC x402) Hyperliquid Account Resting Open Orders & Distance-to-Mid Audit",
+          parameters: [{ name: "address", in: "query", required: true, schema: { type: "string" } }],
+          responses: {
+            200: { description: "Resting open orders & notional breakdown" },
+            402: { description: "x402 Payment Required ($0.005 Base USDC)" },
+          },
+        },
+        post: {
+          summary: "Paid ($0.005 Base USDC x402) Hyperliquid Account Resting Open Orders (POST)",
+          responses: {
+            200: { description: "Resting open orders & notional breakdown" },
+            402: { description: "x402 Payment Required ($0.005 Base USDC)" },
+          },
+        },
+      },
+      "/api/trade-fills": {
+        get: {
+          summary: "Paid ($0.005 Base USDC x402) Hyperliquid Recent Trade Fills, Maker/Taker & Realized PnL Audit",
+          parameters: [
+            { name: "address", in: "query", required: true, schema: { type: "string" } },
+            { name: "limit", in: "query", schema: { type: "number", default: 50 } },
+          ],
+          responses: {
+            200: { description: "Recent fills, fees & realized PnL dossier" },
+            402: { description: "x402 Payment Required ($0.005 Base USDC)" },
+          },
+        },
+        post: {
+          summary: "Paid ($0.005 Base USDC x402) Hyperliquid Recent Trade Fills (POST)",
+          responses: {
+            200: { description: "Recent fills, fees & realized PnL dossier" },
+            402: { description: "x402 Payment Required ($0.005 Base USDC)" },
+          },
         },
       },
       "/api/perp-state": {
@@ -182,8 +240,13 @@ export function buildLlmsTxt(baseUrl = CANONICAL_URL) {
 ## Endpoints
 - Free coin & L2 slippage check: GET ${baseUrl}/api/market-quick?coin=BTC&tradeSizeUsd=25000&side=long
 - Free sample account state: GET ${baseUrl}/api/sample/perp-state?address=${DEFAULT_PUBLIC_VAULT}
+- Free sample open orders: GET ${baseUrl}/api/sample/open-orders?address=${DEFAULT_PUBLIC_VAULT}
+- Free sample trade fills: GET ${baseUrl}/api/sample/trade-fills?address=${DEFAULT_PUBLIC_VAULT}&limit=25
+- Free sample guard ZIP: GET ${baseUrl}/api/sample-kit
 - Free sample funding arb scan: GET ${baseUrl}/api/sample/funding-arb
 - Paid x402 account state ($0.005 Base USDC): GET/POST ${baseUrl}/api/perp-state?address=0x...
+- Paid x402 resting open orders ($0.005 Base USDC): GET/POST ${baseUrl}/api/open-orders?address=0x...
+- Paid x402 recent trade fills ($0.005 Base USDC): GET/POST ${baseUrl}/api/trade-fills?address=0x...&limit=50
 - Paid x402 235-market funding arb & slippage ($0.01 Base USDC): GET/POST ${baseUrl}/api/funding-arb?coin=BTC&tradeSizeUsd=25000
 - Remote Streamable HTTP MCP: ${baseUrl}/mcp
 - Local stdio MCP / CLI: npx -y github:gewenbo01-debug/perppulse-x402 --stdio

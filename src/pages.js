@@ -117,6 +117,7 @@ export function renderHomePage({ sampleMarket, arbScan, sampleAccount }) {
     <p>Trading Hyperliquid perps without checking L2 orderbook depth or hourly funding flips silently burns 18–45 bps per round trip—<strong>but</strong> building your own WebSocket ingestion, clearinghouse liquidation monitor, and cross-venue carry ranker wastes weeks of engineering. Across 112 live executions over 25 days, <strong>so</strong> we shipped PerpPulse x402: one zero-API-key HTTP/MCP oracle that audits 235+ Hyperliquid perpetuals, simulates L2 VWAP slippage at $1k–$100k, and guards wallet liquidation distance in real time.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
       <a class="btn btn-primary" href="#scanner">Run Free Live Scan</a>
+      <a class="btn btn-secondary" href="/api/sample-kit">Download Free Sample Guard ZIP</a>
       <a class="btn btn-secondary" href="#checkout">Unlock $29 Quant Bot Kit (7 Files)</a>
       <a class="btn btn-secondary" href="${PAYPAL_KIT_URL}" target="_blank" rel="noopener">Pay $29 via PayPal</a>
       <a class="btn btn-secondary" href="https://sovereign-ai.psyverse.fun" target="_blank" rel="noopener">All-29-Kit Bundle ($59)</a>
@@ -181,6 +182,8 @@ export function renderHomePage({ sampleMarket, arbScan, sampleAccount }) {
       <h2>AI Agent x402 & MCP Endpoints</h2>
       <p class="muted">Zero API keys. Pay per call on Base Mainnet (eip155:8453) or connect via Streamable HTTP / stdio MCP.</p>
       <pre>GET/POST ${CANONICAL_URL}/api/perp-state?address=0x...   ($0.005 USDC)
+GET/POST ${CANONICAL_URL}/api/open-orders?address=0x...  ($0.005 USDC)
+GET/POST ${CANONICAL_URL}/api/trade-fills?address=0x...  ($0.005 USDC)
 GET/POST ${CANONICAL_URL}/api/funding-arb?coin=BTC&tradeSizeUsd=25000 ($0.01 USDC)
 MCP HTTP: ${CANONICAL_URL}/mcp
 npx -y github:gewenbo01-debug/perppulse-x402 --stdio</pre>

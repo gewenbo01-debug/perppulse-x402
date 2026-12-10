@@ -3,8 +3,8 @@ import http from "node:http";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyzeCoinMarket, auditAccountState, scanFundingArbitrage, simulateL2Slippage } from "../src/perpEngine.js";
-import { buildZipBuffer, evaluateReceiptLogs, getKitManifest, verifyOrderToken } from "../src/txVerifier.js";
+import { analyzeCoinMarket, auditAccountState, fetchOpenOrders, fetchTradeFills, scanFundingArbitrage, simulateL2Slippage } from "../src/perpEngine.js";
+import { buildSampleKitZipBuffer, buildZipBuffer, evaluateReceiptLogs, getKitManifest, verifyOrderToken } from "../src/txVerifier.js";
 import { routeRequest } from "../src/router.js";
 import { BASE_USDC_ADDRESS, EVM_PAYMENT_CHAINS, PAY_TO_ADDRESS } from "../src/config.js";
 
@@ -117,13 +117,23 @@ const acct = await auditAccountState({ address: "0xdfc24b077bc1425ad1dea75bcb6f8
 assert.equal(acct.ok, true);
 assert.equal(acct.positions.length, 1);
 assert.ok(acct.positions[0].liquidationDistancePct > 5);
-console.log("PASS 1: Hyperliquid funding arb, L2 slippage & liquidation guard");
+
+const orders = await fetchOpenOrders({ address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303" }, { fetchFn: mockFetch });
+assert.equal(orders.ok, true);
+assert.equal(orders.openOrderCount, 1);
+
+const fills = await fetchTradeFills({ address: "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303", limit: 10 }, { fetchFn: mockFetch });
+assert.equal(fills.ok, true);
+assert.equal(fills.returnedCount, 1);
+console.log("PASS 1: Hyperliquid funding arb, open orders, trade fills, L2 slippage & liquidation guard");
 
 // 2. ZIP & 5-chain USDC verifier tests
 const manifest = getKitManifest();
 assert.equal(manifest.totalFiles, 7);
 const zip = buildZipBuffer();
 assert.equal(zip.readUInt32LE(0), 0x04034b50);
+const sampleZip = buildSampleKitZipBuffer();
+assert.equal(sampleZip.readUInt32LE(0), 0x04034b50);
 
 const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const padAddr = (a) => `0x000000000000000000000000${a.slice(2).toLowerCase()}`;
@@ -152,15 +162,16 @@ const port = server.address().port;
 const base = `http://127.0.0.1:${port}`;
 
 try {
-  for (const p of ["/", "/sitemap.xml", "/api/health", "/api/market-quick", "/api/sample/perp-state", "/api/sample/funding-arb", "/.well-known/x402.json", "/.well-known/mcp.json", "/openapi.json", "/llms.txt", "/robots.txt", "/icon.svg", "/badge.svg", "/report", "/guides/hyperliquid-funding-arbitrage"]) {
+  for (const p of ["/", "/sitemap.xml", "/api/health", "/api/market-quick", "/api/sample/perp-state", "/api/sample/open-orders", "/api/sample/trade-fills", "/api/sample/funding-arb", "/api/sample-kit", "/.well-known/x402.json", "/.well-known/mcp.json", "/openapi.json", "/llms.txt", "/robots.txt", "/icon.svg", "/badge.svg", "/report", "/guides/hyperliquid-funding-arbitrage"]) {
     const r = await fetch(`${base}${p}`);
     assert.equal(r.status, 200, `GET ${p} expected 200`);
   }
   assert.equal((await fetch(`${base}/`, { method: "HEAD" })).status, 200);
   assert.equal((await fetch(`${base}/sitemap.xml`, { method: "HEAD" })).status, 200);
+  assert.equal((await fetch(`${base}/api/sample-kit`, { method: "HEAD" })).status, 200);
 
   // 402-first on GET and POST
-  for (const ep of ["/api/perp-state", "/api/funding-arb"]) {
+  for (const ep of ["/api/perp-state", "/api/open-orders", "/api/trade-fills", "/api/funding-arb"]) {
     const rGet = await fetch(`${base}${ep}`);
     assert.equal(rGet.status, 402);
     assert.ok(rGet.headers.get("payment-required"));
@@ -184,13 +195,21 @@ try {
   assert.equal(paidV1.status, 200);
   assert.ok(paidV1.headers.get("x-payment-response"));
 
+  const paidOpenOrders = await fetch(`${base}/api/open-orders?address=0xdfc24b077bc1425ad1dea75bcb6f8158e10df303`, { headers: { "PAYMENT-SIGNATURE": v2Header } });
+  assert.equal(paidOpenOrders.status, 200);
+  assert.ok(paidOpenOrders.headers.get("payment-response"));
+
+  const paidFills = await fetch(`${base}/api/trade-fills?address=0xdfc24b077bc1425ad1dea75bcb6f8158e10df303&limit=10`, { headers: { "X-PAYMENT": v1Header } });
+  assert.equal(paidFills.status, 200);
+  assert.ok(paidFills.headers.get("x-payment-response"));
+
   // MCP tools/list annotations check
   const mcpList = await (await fetch(`${base}/mcp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   })).json();
-  assert.equal(mcpList.result.tools.length, 4);
+  assert.equal(mcpList.result.tools.length, 6);
   for (const t of mcpList.result.tools) {
     assert.equal(t.annotations.readOnlyHint, true);
     assert.equal(t.inputSchema.additionalProperties, false);
@@ -208,5 +227,5 @@ const stdioOut = execFileSync("node", [path.join(ROOT, "bin/cli.mjs"), "--stdio"
 });
 const parsedStdio = JSON.parse(stdioOut.trim());
 assert.equal(parsedStdio.id, 7);
-assert.equal(parsedStdio.result.tools.length, 4);
+assert.equal(parsedStdio.result.tools.length, 6);
 console.log("PASS 4: stdio MCP round-trip verified");

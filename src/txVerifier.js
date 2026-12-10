@@ -90,6 +90,20 @@ export function getKitManifest() {
   };
 }
 
+export function buildSampleKitZipBuffer() {
+  const sampleFiles = [
+    {
+      name: "README-SAMPLE.md",
+      content: `# PerpPulse Free Sample Guard\n\nZero-dependency Hyperliquid open-orders & funding-arb pre-trade guard.\n\nRun:\n  node hl-open-orders-guard.mjs 0xdfc24b077bc1425ad1dea75bcb6f8158e10df303\n\nFull 7-file Quant Bot Kit ($29) or All-29-Kit Bundle ($59):\n  https://perppulse.psyverse.fun/#checkout\n  https://sovereign-ai.psyverse.fun\n`,
+    },
+    {
+      name: "hl-open-orders-guard.mjs",
+      content: `#!/usr/bin/env node\nconst address = process.argv[2] || "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303";\nconst res = await fetch("https://perppulse.psyverse.fun/api/sample/open-orders?address=" + encodeURIComponent(address));\nconst data = await res.json();\nconsole.log(JSON.stringify({ address: data.address, openOrderCount: data.openOrderCount, totalRestingNotionalUsd: data.totalRestingNotionalUsd, topOrders: (data.orders || []).slice(0, 5) }, null, 2));\n`,
+    },
+  ];
+  return buildZipBuffer(sampleFiles, "perppulse-sample-kit/");
+}
+
 export function isValidTxHash(hash) {
   return typeof hash === "string" && /^0x[0-9a-fA-F]{64}$/.test(hash.trim());
 }
