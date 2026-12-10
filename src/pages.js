@@ -212,7 +212,7 @@ npx -y github:gewenbo01-debug/perppulse-x402 --stdio</pre>
     <ul>
       ${GUIDE_SLUGS.map((s) => `<li><a href="/guides/${esc(s)}">${esc(s.replaceAll("-", " "))}</a></li>`).join("")}
     </ul>
-    <p class="muted">Part of <a href="https://psyverse.fun">Psyverse</a> · Source: <a href="${GITHUB_REPO_URL}" target="_blank" rel="noopener">GitHub</a> · Master Bundle: <a href="https://sovereign-ai.psyverse.fun">Sovereign AI Hub ($59)</a></p>
+    <p class="muted">Part of <a href="https://psyverse.fun">Psyverse</a> · Source: <a href="${GITHUB_REPO_URL}" target="_blank" rel="noopener">GitHub</a> · <a href="https://glama.ai/mcp/connectors/io.github.gewenbo01-debug/perppulse-x402" target="_blank" rel="noopener">Glama MCP Connector</a> · Master Bundle: <a href="https://sovereign-ai.psyverse.fun">Sovereign AI Hub ($59)</a></p>
   </section>
 </div>
 <script>
