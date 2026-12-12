@@ -237,6 +237,9 @@ try {
     assert.equal(t.annotations.readOnlyHint, true);
     assert.equal(t.inputSchema.additionalProperties, false);
   }
+  const x402Doc = await (await fetch(`${base}/.well-known/x402.json`)).json();
+  assert.equal(x402Doc.resources.length, 5);
+  assert.equal(x402Doc.resources.some((r) => r.includes("/sample/") || r.includes("quick")), false);
   assert.equal((await fetch(`${base}/api/download-kit`)).status, 403);
 } finally {
   server.close();
